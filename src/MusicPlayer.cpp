@@ -18,3 +18,22 @@ void MusicPlayer::setVolume(int value) {
 int MusicPlayer::getVolume() const {
     return volumeController.getVolume();
 }
+void MusicPlayer::setAudioSource(IAudioSource& source) {
+    audioSource = &source;
+}
+
+bool MusicPlayer::play() {
+    if (audioSource == nullptr) {
+        return false;
+    }
+
+    return audioSource->play();
+}
+    
+bool MusicPlayer::pause() {
+    if (audioSource == nullptr) {
+        return false;
+    }
+
+    return audioSource->pause();
+}
