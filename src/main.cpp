@@ -24,6 +24,7 @@ AudioGeneratorMP3 mp3;
 AudioOutputI2S output;
 
 bool playing = false;
+bool paused = false;
 
 void setup() {
     Serial.begin(115200);
@@ -78,14 +79,43 @@ void setup() {
     Serial.println("Odtwarzanie MP3...");
 }
 
+
 void loop() {
-    if (playing && mp3.isRunning()) {
+
+    if (Serial.available() > 0) {
+        char command = Serial.read();
+
+        // PAUZA
+        if (command == 'p') {
+            if (playing && !paused && mp3.isRunning()) {
+                paused = true;
+                output.flush();
+
+                Serial.println("PAUZA");
+            }
+        }
+
+        // WZNOWIENIE
+        if (command == 'r') {
+            if (playing && paused && mp3.isRunning()) {
+                paused = false;
+
+                Serial.println("WZNOWIENIE");
+            }
+        }
+    }
+
+    // ODTWARZANIE
+    if (playing && !paused && mp3.isRunning()) {
         if (!mp3.loop()) {
             mp3.stop();
             file->close();
 
             playing = false;
+            paused = false;
+
             Serial.println("Koniec utworu");
         }
     }
 }
+
