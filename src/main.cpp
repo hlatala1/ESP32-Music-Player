@@ -5,7 +5,7 @@
 
 #include "AudioFileSourceSD.h"
 #include "AudioGeneratorMP3.h"
-#include "AudioOutputI2S.h"
+#include "EQAudioOutput.h"
 
 // ===== KARTA microSD =====
 #define SD_CS   5
@@ -21,7 +21,7 @@
 // ===== AUDIO =====
 AudioFileSourceSD* file = nullptr;
 AudioGeneratorMP3 mp3;
-AudioOutputI2S output;
+EQAudioOutput output;
 
 bool playing = false;
 bool paused = false;
@@ -36,7 +36,7 @@ void setup() {
     SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
 
     // Inicjalizacja karty microSD
-    if (!SD.begin(SD_CS, SPI, 1000000)) {
+    if (!SD.begin(SD_CS, SPI, 2000000)) {
         Serial.println("Blad karty SD!");
         return;
     }
@@ -58,8 +58,7 @@ void setup() {
         Serial.println("Blad konfiguracji I2S!");
         return;
     }
-
-    output.SetGain(0.2);
+    output.SetGain(1.2);
 
     // Otwarcie pliku
     file = new AudioFileSourceSD(path);

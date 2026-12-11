@@ -53,4 +53,5 @@ int main() {
     RUN_TEST(test_pause_twice);
 
     return UNITY_END();
+    
 }
