@@ -7,9 +7,9 @@
 class EQAudioOutput : public AudioOutputI2S {
 private:
     // ===== USTAWIENIA KOREKTORA =====
-
+    int samplesRemaining = -1;
     // Podzial pasma [Hz]
-    static constexpr float BASS_FREQ = 250.0f;
+    static constexpr float BASS_FREQ = 400.0f;
     static constexpr float MID_FREQ = 2000.0f;
 
     // Wzmocnienia pasm
@@ -17,7 +17,7 @@ private:
     // 0.5 = umiarkowane podbicie
     // 1.0 = mocne podbicie
 
-    static constexpr float BASS_BOOST   = 1.0f;
+    static constexpr float BASS_BOOST   = 0.0f;
     static constexpr float MID_BOOST    = 0.5f;
     static constexpr float TREBLE_BOOST = 0.5f;
 
@@ -44,6 +44,13 @@ private:
     }
 
 public:
+    void beginBatch() {
+        samplesRemaining = 256;
+    }
+
+    void endBatch() {
+         samplesRemaining = -1;
+    }
     EQAudioOutput() {
         configureFilters(44100);
     }
@@ -65,6 +72,9 @@ public:
         float nextBass[2];
         float nextMid[2];
 
+        if (samplesRemaining == 0) {
+            return false;
+        }
         for (int c = 0; c < 2; c++) {
             float x = sample[channels == 1 ? 0 : c];
 
@@ -103,6 +113,9 @@ public:
         for (int c = 0; c < 2; c++) {
             bass[c] = nextBass[c];
             midLowpass[c] = nextMid[c];
+        }
+        if (samplesRemaining > 0) {
+            samplesRemaining--;
         }
 
         return true;
