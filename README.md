@@ -6,16 +6,17 @@ An object-oriented music player based on the ESP32 microcontroller, developed in
 
 The goal is to develop a portable music player capable of playing audio files from a microSD card. The project combines embedded programming, digital audio processing and object-oriented software design.
 
-## Current functionality (v0.1.0 scope)
+## Current functionality (v0.1.0)
 
 - MP3 playback from a FAT32-formatted microSD card.
 - Digital audio transmission via I2S to a PCM5102A DAC.
-- Three-band digital equalizer with adjustable bass, midrange and treble.
-- Serial Monitor playback controls (pause and resume; hardware regression testing pending).
-- Object-oriented player components and native unit tests.
-- Automated testing and ESP32 build configuration using GitHub Actions.
+- Three-band digital equalizer with bass, midrange and treble settings configurable in the source code.
+- Serial Monitor playback controls (pause and resume).
+- Hardware playback integrated into the object-oriented player architecture.
+- Dynamic buffer management, resource cleanup and protection against copying and repeated initialization of an active SD audio source.
+- Native unit tests and automated testing and ESP32 build configuration using GitHub Actions.
 
-The hardware playback prototype has been demonstrated. Full integration of playback into the object-oriented player and final hardware validation are still in progress.
+MP3 playback, pause, resume and end-of-track handling have been reported working on the ESP32 after the latest refactoring. The current version automatically opens a predefined MP3 file. Track selection, physical user controls, runtime volume adjustment and actual Bluetooth audio playback are not yet implemented.
 
 ## Hardware
 
@@ -57,23 +58,43 @@ All modules must share a common ground. The supply-voltage connections above app
 
 | Class / interface | Responsibility |
 |---|---|
-| `MusicPlayer` | Coordinates player components and delegates playback operations |
+| `MusicPlayer` | Coordinates player components and delegates playback and update operations |
 | `IAudioSource` | Defines a common interface for audio sources |
-| `SDAudioSource` | Encapsulates playback logic for the SD card source |
+| `SDAudioSource` | Encapsulates SD card initialization, MP3 decoding, playback state and resource management |
 | `BluetoothAudioSource` | Prototype of an alternative audio source; actual Bluetooth audio is planned |
-| `VolumeController` | Stores and validates the volume setting |
-| `TrackLibrary` | Stores track names and provides access to the track list |
+| `VolumeController` | Stores and validates the volume setting; not yet connected to the hardware audio gain |
+| `TrackLibrary` | Stores track names and provides access to the track list; hardware track selection is planned |
 | `EQAudioOutput` | Extends the I2S audio output with digital equalization |
 
-The design demonstrates abstraction, encapsulation, inheritance, polymorphism, composition and error handling. The class-level logic is tested independently of the hardware. Hardware integration of all player components, including volume control, is not yet complete.
+The main application initializes the SD audio source and passes it to `MusicPlayer`. Playback commands and the recurring `update()` call are delegated through the `IAudioSource` interface. `MusicPlayer` does not own the audio source; the source must remain alive while the player uses it.
+
+### Object-oriented programming concepts
+
+| Concept | Application |
+|---|---|
+| Abstraction | `IAudioSource` defines a common playback interface independently of the audio source implementation. |
+| Encapsulation | Player components manage their internal state through public methods. |
+| Inheritance | `SDAudioSource` and `BluetoothAudioSource` implement the common audio source interface; `EQAudioOutput` extends the I2S output class. |
+| Polymorphism | `MusicPlayer` delegates `play()`, `pause()` and `update()` through the audio source interface. |
+| Composition | `MusicPlayer` contains a `VolumeController` and a `TrackLibrary`. |
+| Error handling | Invalid operations are handled through return values and, where appropriate, exceptions. |
+| Resource management | `SDAudioSource` manages the dynamically allocated audio buffer and releases resources during cleanup. Copy construction and copy assignment are explicitly disabled. |
+
+### Resource management
+
+`SDAudioSource` uses an 8192-byte compressed audio input buffer. Its destructor stops the active decoder, deletes the buffer and closes the file if necessary. The buffer is also released when playback finishes or decoder initialization fails. A guard clause prevents another initialization while a buffer is already allocated.
+
+Hardware-specific operations are conditionally compiled using `#ifdef ARDUINO`, allowing the core class logic to be tested in the native environment.
 
 ### Audio processing
 
 ```text
-microSD card -> MP3 decoder -> EQAudioOutput -> I2S -> PCM5102A -> AUX
+microSD card -> Input buffer -> MP3 decoder -> EQAudioOutput -> I2S -> PCM5102A -> AUX
 ```
 
 The equalizer processes decoded PCM samples before they are sent to the DAC. The three frequency bands can be adjusted in `include/EQAudioOutput.h`. The preamp parameter reduces the signal level to provide headroom for equalization. Excessive equalizer boost or gain can cause clipping.
+
+The working hardware configuration uses a 4 MHz SPI clock, an 8192-byte input buffer and an audio output gain of 1.2. During pause, silence is supplied to the audio output without advancing MP3 decoding, allowing playback to resume from the paused position.
 
 ## Technologies
 
@@ -81,7 +102,7 @@ The equalizer processes decoded PCM samples before they are sent to the DAC. The
 - ESP32
 - Arduino framework
 - PlatformIO
-- ESP8266Audio library
+- ESP8266Audio library (2.4.3)
 - Unity test framework
 - Git and GitHub Actions
 
@@ -115,12 +136,12 @@ Close the Serial Monitor before uploading new firmware if it is occupying the US
 
 ### Playback controls
 
-| Command | Intended action |
+| Command | Action |
 |---|---|
 | `p` | Pause playback |
 | `r` | Resume playback |
 
-Pause and resume were demonstrated in the initial prototype but require revalidation after the recent code changes. Seeking and FLAC playback were explored experimentally and are not part of the stable v0.1.0 feature scope.
+Playback starts automatically after successful initialization. Pause and resume have been tested on the ESP32. Seeking and FLAC playback were explored experimentally and are not part of the v0.1.0 feature scope.
 
 ## Testing and continuous integration
 
@@ -130,9 +151,9 @@ Run the native unit tests without connecting the ESP32:
 pio test -e native
 ```
 
-Latest reported local result: **44/44 tests passed**.
+Previously recorded local result: **44/44 tests passed**. Native tests and hardware operation were subsequently reported successful after the resource-management changes; the exact final test count has not been recorded here.
 
-The GitHub Actions workflow (`.github/workflows/ci.yml`) is configured to run native unit tests and compile the ESP32 firmware on pushes and pull requests.
+The GitHub Actions workflow (`.github/workflows/ci.yml`) is configured to run native unit tests and compile the ESP32 firmware on pushes and pull requests. The CI status for the final v0.1.0 commit must be verified before publishing the release.
 
 Native tests verify software logic; they do not replace physical tests of the SD card, audio output, sound quality or playback controls.
 
@@ -140,8 +161,8 @@ Native tests verify software logic; they do not replace physical tests of the SD
 
 | Version | Scope |
 |---|---|
-| v0.1.0 | Basic MP3 playback, equalizer, core player classes, tests and CI |
-| v0.2.0 | OLED display interface, rotary encoder navigation, track selection and playback controls |
+| v0.1.0 | Basic MP3 playback, equalizer, pause and resume, core player classes, resource management, tests and CI |
+| v0.2.0 | Planned OLED display interface, rotary encoder navigation, track selection, playback controls and runtime volume adjustment |
 | v1.0.0 | Complete tested release; planned Bluetooth audio support |
 
 ## Inspiration
@@ -153,7 +174,7 @@ https://www.huyvector.org/smart-devices/esp32-music-player
 
 | File / fragment | Tool | Usage and verification |
 |---|---|---|
-| `README.md` | ChatGPT | Initial documentation structure suggested by LLM and reviewed and adapted manually; subsequent documentation update based on project progress, pending final author review. |
-| Player classes and unit tests | ChatGPT | Step-by-step assistance with class design, implementation, refactoring and debugging; latest local native test result: 44/44 passed. |
-| MP3 playback and `EQAudioOutput.h` | ChatGPT | Assistance with hardware playback, digital equalization and troubleshooting; playback and EQ demonstrated on hardware, regression testing pending. |
-| `.github/workflows/ci.yml` | ChatGPT | Assistance with CI configuration and troubleshooting; successful CI test run reported. |
+| `README.md` | ChatGPT | Documentation structure and updates based on project progress; final documentation requires author review. |
+| Player classes and unit tests | ChatGPT | Step-by-step assistance with class design, implementation, refactoring, polymorphism, resource management and debugging; native tests reported successful. |
+| MP3 playback and `EQAudioOutput.h` | ChatGPT | Assistance with hardware playback, digital equalization, pause and resume implementation and troubleshooting; playback and controls reported working on hardware. |
+| `.github/workflows/ci.yml` | ChatGPT | Assistance with CI configuration and troubleshooting; an earlier successful CI test run was reported, with final commit verification pending. |

@@ -20,6 +20,7 @@ public:
     size_t getTrackCount() const;
     std::string getTrack(size_t index) const;
     
+    void update();
     void setVolume(int value);
     int getVolume() const;
 };

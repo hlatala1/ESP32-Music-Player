@@ -7,6 +7,6 @@ public:
     virtual bool pause() = 0;
 
     virtual ~IAudioSource() = default;
-
+    virtual void update() {}
     
 };

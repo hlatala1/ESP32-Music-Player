@@ -11,7 +11,7 @@ bool SDAudioSource::isPlaying() const {
 
 bool SDAudioSource::begin(const char* path) {
 #ifdef ARDUINO
-
+    if (buffer != nullptr){return false;}
     // Inicjalizacja karty SD
     SPI.begin(18, 19, 23, 5);
 
@@ -33,51 +33,55 @@ bool SDAudioSource::begin(const char* path) {
     }
 
     output.SetGain(1.2);
+if (!file.open(path)) {
+    Serial.println("Blad otwarcia pliku!");
+    return false;
+}
+    // Utworzenie bufora
+    buffer = new AudioFileSourceBuffer(&file, 8192);
 
-    // Otwarcie pliku
-    if (!file.open(path)) {
-        Serial.println("Blad otwarcia pliku!");
-        return false;
-    }
-
-    // Inicjalizacja dekodera
-    if (!mp3.begin(&file, &output)) {
+    // Inicjalizacja dekodera MP3
+    if (!mp3.begin(buffer, &output)) {
         Serial.println("Blad dekodera MP3!");
+
+        delete buffer;
+        buffer = nullptr;
         file.close();
+
         return false;
     }
 
-    initialized = true;
+        initialized = true;
 
-#else
-    // Symulacja na potrzeby testow native
-    (void)path;
-#endif
+        #else
+            (void)path;
+        #endif
 
-    playing = false;
-    return true;
-}
-bool SDAudioSource::play() {
-
-#ifdef ARDUINO
-    if (!initialized || !mp3.isRunning()) {
-        return false;
-    }
-#endif
-
-    playing = true;
-    return true;
+            playing = false;
+            return true;
 }
 
-bool SDAudioSource::pause() {
+    bool SDAudioSource::play() {
 
-    if (playing) {
-        playing = false;
+    #ifdef ARDUINO
+        if (!initialized || !mp3.isRunning()) {
+            return false;
+        }
+    #endif
 
-#ifdef ARDUINO
-        output.flush(); //nie zapętlanie podczas pauzy
-#endif
+        playing = true;
+        return true;
     }
+
+    bool SDAudioSource::pause() {
+
+        if (playing) {
+            playing = false;
+
+    #ifdef ARDUINO
+            output.flush(); //nie zapętlanie podczas pauzy
+#endif
+        }
 
     return true;
 }
@@ -87,12 +91,16 @@ void SDAudioSource::update() {
 
     if (playing && mp3.isRunning()) {
 
-        output.beginBatch();
+        
         bool running = mp3.loop();
-        output.endBatch();
+        
 
         if (!running) {
             mp3.stop();
+
+            delete buffer;
+            buffer = nullptr;
+
             file.close();
 
             playing = false;
@@ -100,6 +108,26 @@ void SDAudioSource::update() {
 
             Serial.println("Koniec utworu");
         }
+    }
+    else if (initialized && !playing && mp3.isRunning())
+    {
+        int16_t silence[2] = {0, 0};
+        output.ConsumeSample(silence);
+    }
+    
+#endif
+}
+SDAudioSource::~SDAudioSource() {
+#ifdef ARDUINO
+    if (mp3.isRunning()){
+        mp3.stop();
+    }
+
+    delete(buffer);
+    buffer = nullptr;
+
+    if(file.isOpen()){
+    file.close();
     }
 
 #endif

@@ -37,3 +37,9 @@ bool MusicPlayer::pause() {
 
     return audioSource->pause();
 }
+
+void MusicPlayer::update(){
+        if (audioSource != nullptr){
+            audioSource->update();
+        }
+}
